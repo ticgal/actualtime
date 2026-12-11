@@ -111,7 +111,7 @@ if (isset($_POST["action"])) {
             $parent = Task::getParentItem($task);
             $result['parent_id'] = Task::getParent(Session::getLoginUserID());
             $parent->getFromDB($result['parent_id']);
-            $result['link'] = $parent->getLinkURL();
+            $result['link'] = Task::getRedirectURL($parent, (int) $result['parent_id']);
             $result['name'] = $parent->getTypeName(1);
             $result['time'] = abs(Task::totalEndTime($task_id, $result['itemtype']));
         }
@@ -140,8 +140,7 @@ if (isset($_POST["action"])) {
     echo "</div>";
     echo "<div class='modal-body'>";
     echo "<div class='center'>";
-    $redirect = strtolower($parent->getType()) . "_" . $parent_id;
-    $url = $CFG_GLPI['url_base'] . "/index.php" . "?redirect=" . $redirect . "&noAUTO=1";
+    $url = Task::getRedirectURL($parent, (int) $parent_id);
     echo "<a class='btn btn-outline-secondary' href='" . htmlescape($url) . "'>";
     echo "<i class='ti ti-eye'></i><span>" . __s("View this item in its context") . "</span></a>";
     echo "</div><hr>";

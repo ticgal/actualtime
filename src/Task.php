@@ -160,6 +160,22 @@ class Task extends CommonDBTM
     }
 
     /**
+     * URL of an item through the core redirect (index.php?redirect=<itemtype>_<id>) instead of its
+     * standard form URL: the core switches to the item's entity/profile when needed.
+     * Used by the links of the timer popup and messages.
+     *
+     * @param  CommonDBTM $item Item (ticket, change, problem, project)
+     * @param  int        $id   Item id
+     * @return string
+     */
+    public static function getRedirectURL(CommonDBTM $item, int $id): string
+    {
+        global $CFG_GLPI;
+
+        return $CFG_GLPI['url_base'] . '/index.php?redirect=' . strtolower($item::getType()) . '_' . $id . '&noAUTO=1';
+    }
+
+    /**
      * Get an empty instance of the parent of a task: the ITIL object of a ticket/change/problem task
      * or the project of a project task
      *
@@ -1026,7 +1042,7 @@ JAVASCRIPT;
             $parent = self::getParentItem($task);
             if ($parent_id = Task::getParent(Session::getLoginUserID())) {
                 $parent_id = (int) $parent_id;
-                $link = jsescape($parent->getFormURLWithID($parent_id));
+                $link = jsescape(self::getRedirectURL($parent, $parent_id));
                 $name = jsescape($parent->getTypeName(1));
                 $script = <<<JAVASCRIPT
 $(document).ready(function(){
@@ -1431,7 +1447,7 @@ JAVASCRIPT;
 
             $message = __('Error');
             if ($active_task_parent_itemtype != "" && $active_task_parent_id > 0) {
-                $url = (new $active_task_parent_itemtype())->getFormURLWithID($active_task_parent_id);
+                $url = self::getRedirectURL(new $active_task_parent_itemtype(), (int) $active_task_parent_id);
                 $message = sprintf(__('You are already working on %s', 'actualtime'), $active_task_parent_itemtype);
                 $link = '<a href="' . $url . '">#' . $active_task_parent_id . '</a>';
                 $message .= ' ' . $link;
@@ -1464,7 +1480,7 @@ JAVASCRIPT;
                 'timer_id'  => $timer_id,
                 'parent_id' => $parent_id,
                 'time'      => abs(self::totalEndTime($task_id, $itemtype)),
-                'link'      => $parent::getFormURLWithID($parent_id),
+                'link'      => self::getRedirectURL($parent, (int) $parent_id),
                 'name'      => $parent::getTypeName(1),
             ];
 
