@@ -170,6 +170,7 @@ class Task extends CommonDBTM
      */
     public static function getRedirectURL(CommonDBTM $item, int $id): string
     {
+        /** @var \Glpi\Config\ConfigContainer $CFG_GLPI */
         global $CFG_GLPI;
 
         return $CFG_GLPI['url_base'] . '/index.php?redirect=' . strtolower($item::getType()) . '_' . $id . '&noAUTO=1';

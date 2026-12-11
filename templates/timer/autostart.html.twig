@@ -43,7 +43,7 @@
     </div>
 {% endset %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     $(function() {
         if ($('#actualtime_autostart').length == 0) {
             $("#new-{{ itemtype|e('js') }}-block div.itiltask form > div.row div.row").first().append({{ field|json_encode|raw }});

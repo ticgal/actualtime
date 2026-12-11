@@ -57,7 +57,7 @@
     {% endset %}
 {% endif %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     $(function() {
         const task_item = $("div[data-itemtype='{{ itemtype|e('js') }}'][data-items-id='{{ task_id }}']");
         {% if show_box %}

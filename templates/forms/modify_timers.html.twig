@@ -66,7 +66,7 @@
         options|merge({'rand': actualtime['rand'], 'id': 'actualtime_end_' ~ actualtime['id'] ~ '_' ~ actualtime['rand']})
       ) }}
 
-      <script>
+      <script nonce="{{ csp_nonce() }}">
         $(function() {
           // flatpickr is initialised (wrap mode) on the container by the core datetime macro, just before this script
           const picker = document.getElementById('actualtime_end_{{ actualtime['id'] }}_{{ actualtime['rand'] }}')?._flatpickr;
