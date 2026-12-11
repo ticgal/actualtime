@@ -45,7 +45,7 @@
     </form>
 {% endset %}
 
-<script nonce="{{ csp_nonce() }}">
+<script>
     $(function() {
         if ($('#actualtime_addme_{{ rand }}').length == 0) {
             $("div[data-itemtype='{{ itemtype|e('js') }}'][data-items-id='{{ task_id }}'] div.itiltask form select[name='users_id_tech']")

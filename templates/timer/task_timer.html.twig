@@ -80,7 +80,7 @@
     <div id="actualtime_segment_{{ task_id }}_{{ rand }}">{{ segments|raw }}</div>
 {% endif %}
 
-<script nonce="{{ csp_nonce() }}">
+<script>
     $(function() {
         {% if can_run %}
             $('#actualtime_button_{{ task_id }}_1_{{ rand }}, #actualtime_button_{{ task_id }}_2_{{ rand }}').on('click', function() {
