@@ -1,7 +1,6 @@
 # Actualtime
 
-## [5.0.1-beta.1] - 2026/12/11
-
+## [5.0.1] - 2026/12/14
 ### Fixed
 - The timer pop-up and "already working on" links use the core redirect again instead of the standard item URL
 
