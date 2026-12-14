@@ -4,6 +4,9 @@
 ### Fixed
 - The timer pop-up and "already working on" links use the core redirect again instead of the standard item URL
 
+### Changed
+- The timer templates no longer embed inline scripts (CSP compliant): their behaviour lives in actualtime.js
+
 ## [5.0.0] - 2026/10/23
 First stable release for GLPI 12. Includes all the changes of 5.0.0-beta.1 and 5.0.0-beta.2.
 
