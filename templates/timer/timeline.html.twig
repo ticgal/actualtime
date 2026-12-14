@@ -57,28 +57,15 @@
     {% endset %}
 {% endif %}
 
-<script>
-    $(function() {
-        const task_item = $("div[data-itemtype='{{ itemtype|e('js') }}'][data-items-id='{{ task_id }}']");
-        {% if show_box %}
-            if ($("[id^='actualtime_faclock_{{ task_id }}_']").length == 0) {
-                task_item.find('div.card-body div.timeline-header div.creator').append({{ box|json_encode|raw }});
-                {% if time > 0 %}
-                    window.actualTime.fillCurrentTime({{ task_id }}, {{ time }});
-                {% endif %}
-            }
-        {% endif %}
-        {% if auto_open %}
-            // Running timer on this task: open its edit form, once the timeline scripts (edit handler included) have run
-            setTimeout(() => task_item.find('div.card-body a.edit-timeline-item').trigger('click'), 0);
-        {% endif %}
-        {% if show_button %}
-            if ($('#actualtime_button_{{ task_id }}_1_{{ rand }}').length == 0) {
-                task_item.find('div.todo-list-state').append({{ button|json_encode|raw }});
-            }
-            $('#actualtime_button_{{ task_id }}_1_{{ rand }}').on('click', function() {
-                window.actualTime.pressedButton({{ task_id }}, '{{ itemtype|e('js') }}', $(this).attr('action'));
-            });
-        {% endif %}
-    });
-</script>
+{% set config = {
+    itemtype: itemtype,
+    task_id: task_id,
+    rand: rand,
+    time: time,
+    show_box: show_box,
+    show_button: show_button,
+    auto_open: auto_open,
+    box: show_box ? box : '',
+    button: show_button ? button : ''
+} %}
+<span hidden data-actualtime-init="timeline" data-config="{{ config|json_encode }}"></span>

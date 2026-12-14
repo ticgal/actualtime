@@ -45,14 +45,5 @@
     </form>
 {% endset %}
 
-<script>
-    $(function() {
-        if ($('#actualtime_addme_{{ rand }}').length == 0) {
-            $("div[data-itemtype='{{ itemtype|e('js') }}'][data-items-id='{{ task_id }}'] div.itiltask form select[name='users_id_tech']")
-                .parent().append({{ button|json_encode|raw }});
-        }
-        if ($('#actualtime_form_addme_{{ rand }}').length == 0) {
-            $('#itil-object-container').parent().append({{ form|json_encode|raw }});
-        }
-    });
-</script>
+{% set config = {itemtype: itemtype, task_id: task_id, rand: rand, button: button, form: form} %}
+<span hidden data-actualtime-init="assign_me" data-config="{{ config|json_encode }}"></span>

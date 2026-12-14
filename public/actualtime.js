@@ -242,3 +242,118 @@ $(document).ready(function(){
    var url = CFG_GLPI.root_doc + "/plugins/actualtime/ajax/timer.php";
    window.actualTime.init(url);
 });
+
+/**
+ * Initialisation of the templates' markers.
+ *
+ * Templates do not carry inline scripts (CSP): they output a hidden element
+ * <span data-actualtime-init="<handler>" data-config="<json>"> that is processed here, once,
+ * both for the elements of the page and for those injected later (timeline, modals, ajax).
+ */
+(function() {
+   const itemSelector = (itemtype, task_id) => "div[data-itemtype='" + itemtype + "'][data-items-id='" + task_id + "']";
+   const bindButton = (cfg, button_id) => {
+      $('#' + button_id).on('click', function() {
+         window.actualTime.pressedButton(cfg.task_id, cfg.itemtype, $(this).attr('action'));
+      });
+   };
+
+   const handlers = {
+      // Autostart switch of the new task form
+      autostart: function(cfg) {
+         if ($('#actualtime_autostart').length == 0) {
+            $('#new-' + cfg.itemtype + '-block div.itiltask form > div.row div.row').first().append(cfg.field);
+         }
+      },
+
+      // "Assign to me" button of a task assigned to another technician
+      assign_me: function(cfg) {
+         const button_id = 'actualtime_addme_' + cfg.rand;
+         const form_id = 'actualtime_form_addme_' + cfg.rand;
+         if ($('#' + button_id).length == 0) {
+            $(itemSelector(cfg.itemtype, cfg.task_id) + " div.itiltask form select[name='users_id_tech']")
+               .parent().append(cfg.button);
+         }
+         if ($('#' + form_id).length == 0) {
+            $('#itil-object-container').parent().append(cfg.form);
+         }
+      },
+
+      // Timer of a task form: ITIL tasks and project tasks
+      timer: function(cfg) {
+         if (cfg.can_run) {
+            bindButton(cfg, 'actualtime_button_' + cfg.task_id + '_1_' + cfg.rand);
+            bindButton(cfg, 'actualtime_button_' + cfg.task_id + '_2_' + cfg.rand);
+         }
+         window.actualTime.fillCurrentTime(cfg.task_id, cfg.time);
+      },
+
+      // Timer of a task in the ITIL timeline: total time in the header and start/pause button
+      timeline: function(cfg) {
+         const task_item = $(itemSelector(cfg.itemtype, cfg.task_id));
+         if (cfg.show_box && $("[id^='actualtime_faclock_" + cfg.task_id + "_']").length == 0) {
+            task_item.find('div.card-body div.timeline-header div.creator').append(cfg.box);
+            if (cfg.time > 0) {
+               window.actualTime.fillCurrentTime(cfg.task_id, cfg.time);
+            }
+         }
+         if (cfg.auto_open) {
+            // Running timer on this task: open its edit form, once the timeline scripts (edit handler included) have run
+            setTimeout(() => task_item.find('div.card-body a.edit-timeline-item').trigger('click'), 0);
+         }
+         if (cfg.show_button) {
+            const button_id = 'actualtime_button_' + cfg.task_id + '_1_' + cfg.rand;
+            if ($('#' + button_id).length == 0) {
+               task_item.find('div.todo-list-state').append(cfg.button);
+            }
+            bindButton(cfg, button_id);
+         }
+      },
+
+      // End date picker of the modify timers form: limits of each segment
+      datepicker_limits: function(cfg) {
+         // flatpickr is initialised (wrap mode) on the container by the core datetime macro
+         const picker = document.getElementById(cfg.id)?._flatpickr;
+         if (picker) {
+            picker.set('minDate', cfg.min_date);
+            picker.set('maxDate', cfg.max_date);
+         }
+      },
+   };
+
+   const initMarker = function(marker) {
+      if (marker.dataset.actualtimeDone) {
+         return;
+      }
+      marker.dataset.actualtimeDone = '1';
+      const handler = handlers[marker.dataset.actualtimeInit];
+      if (!handler) {
+         return;
+      }
+      let cfg;
+      try {
+         cfg = JSON.parse(marker.dataset.config || '{}');
+      } catch (e) {
+         return;
+      }
+      handler(cfg);
+   };
+
+   const scan = function(node) {
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+         return;
+      }
+      if (node.matches('[data-actualtime-init]')) {
+         initMarker(node);
+      }
+      node.querySelectorAll('[data-actualtime-init]').forEach(initMarker);
+   };
+
+   new MutationObserver(function(mutations) {
+      mutations.forEach(mutation => mutation.addedNodes.forEach(scan));
+   }).observe(document.documentElement, {childList: true, subtree: true});
+
+   $(function() {
+      scan(document.body);
+   });
+})();
