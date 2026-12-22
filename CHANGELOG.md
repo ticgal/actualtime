@@ -7,6 +7,7 @@
 ### Fixed
 - The planning "list" view failed to load for users with thousands of timers. It now shows the timers of the last 3 months; older ones are still available in the other planning views
 - Loading timers in the planning is much faster
+- "Modify timers": the end date picker only offers dates within the limits of each segment
 
 ## [4.1.4] - 2026/09/30
 ### Security
