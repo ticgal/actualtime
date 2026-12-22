@@ -1,5 +1,11 @@
 # Actualtime
 
+## [Unreleased]
+
+### Fixed
+- The planning "list" view failed to load for users with thousands of timers. It now shows the timers of the last 3 months; older ones are still available in the other planning views
+- Loading timers in the planning is much faster
+
 ## [5.0.1] - 2026/12/14
 ### Fixed
 - The timer pop-up and "already working on" links use the core redirect again instead of the standard item URL

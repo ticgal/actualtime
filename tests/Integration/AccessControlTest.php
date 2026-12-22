@@ -183,6 +183,47 @@ class AccessControlTest extends ActualtimeTestCase
         $this->assertSame([], $mine($this->asUser($this->other_entity_tech, static fn() => Task::populatePlanning($options))));
     }
 
+    public function testPlanningListViewSkipsOldTimers(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $user = new \User();
+        $user->getFromDBbyName($this->root_tech);
+        $insert = function (string $begin) use ($DB, $user): void {
+            $DB->insert(Task::getTable(), [
+                'itemtype'          => 'TicketTask',
+                'items_id'          => $this->root_task,
+                'actual_begin'      => $begin,
+                'actual_end'        => date('Y-m-d H:i:s', strtotime($begin) + 60),
+                'users_id'          => $user->getID(),
+                'actual_actiontime' => 60,
+                'origin_start'      => Task::WEB,
+                'origin_end'        => Task::WEB,
+            ]);
+        };
+        $old    = date('Y-m-d 10:00:00', strtotime('-1 year'));
+        $recent = date('Y-m-d 10:00:00', strtotime('-1 month'));
+        $insert($old);
+        $insert($recent);
+
+        $options = [
+            'who'      => $user->getID(),
+            'whogroup' => 0,
+            'begin'    => date('Y-m-d H:i:s', strtotime('-5 years')),
+            'end'      => date('Y-m-d H:i:s', strtotime('+5 years')),
+        ];
+        $begins = fn(string $view): array => array_column(
+            $this->asUser($this->root_tech, static fn() => Task::populatePlanning($options + ['view_name' => $view])),
+            'begin',
+        );
+
+        $this->assertSame([$recent], $begins('listFull'));
+        // the other views and the iCal export (no view name) keep the range they ask for
+        $this->assertSame([$old, $recent], $begins('dayGridMonth'));
+        $this->assertSame([$old, $recent], $begins(''));
+    }
+
     /**
      * Timer rows are reachable through core's generic routes (/plugins/actualtime/front/task.form.php)
      * and the planning AJAX actions, which only call can(). Security audit 2026-10-22, SEC-01.
