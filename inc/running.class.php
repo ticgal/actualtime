@@ -355,6 +355,7 @@ JAVASCRIPT;
                 } else {
                     $item_link = new Item_Project();
                 }
+                /** @var \CommonDBRelation $item_link */
                 $types_iterator = $item_link::getDistinctTypes($task->fields[$parent->getForeignKeyField()]);
                 foreach ($types_iterator as $type) {
                     $itemtype = $type['itemtype'];

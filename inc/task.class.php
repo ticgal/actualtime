@@ -191,6 +191,7 @@ class PluginActualtimeTask extends CommonDBTM
         switch ($field) {
             case 'actual_actiontime':
                 $actual_totaltime = 0;
+                /** @var \CommonITILObject $parent */
                 $parent = getItemForItemtype($options['searchopt']['parent']);
                 $parent->getFromDB($options['raw_data']['id']);
                 $itemtype = $parent->getTaskClass();
@@ -1128,6 +1129,7 @@ JAVASCRIPT;
             if (is_a($task, CommonDBChild::class, true)) {
                 $parent = getItemForItemtype($task::$itemtype);
             } else {
+                /** @var \CommonITILTask $task */
                 $parent = getItemForItemtype($task->getItilObjectItemType());
             }
             if ($parent_id = PluginActualtimeTask::getParent(Session::getLoginUserID())) {

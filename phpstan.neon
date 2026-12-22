@@ -1,7 +1,8 @@
 parameters:
     level: 5
     bootstrapFiles:
-        - ../../inc/based_config.php
+        - ../../vendor/autoload.php
+        - vendor/autoload.php
     paths:
         - ajax
         - front
@@ -17,8 +18,6 @@ parameters:
         - ../../inc
         - ../../src
         - tools/phpstan/rules
-    stubFiles:
-        - ../../stubs/glpi_constants.php
     ignoreErrors:
         - '/(Instantiated class|Class) (GlpiPlugin(\\\w+)+|Plugin\w+) not found/'
         - '/Call to (static )?method \w+\(\) on an unknown class (GlpiPlugin(\\\w+)+|Plugin\w+)/'

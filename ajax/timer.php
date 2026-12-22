@@ -108,6 +108,7 @@ if (isset($_POST["action"])) {
             if (is_a($task, CommonDBChild::class, true)) {
                 $parent = getItemForItemtype($task::$itemtype);
             } else {
+                /** @var \CommonITILTask $task */
                 $parent = getItemForItemtype($task->getItilObjectItemType());
             }
             $result['parent_id'] = PluginActualtimeTask::getParent(Session::getLoginUserID());
@@ -137,6 +138,7 @@ if (isset($_POST["action"])) {
         if (is_a($item, CommonDBChild::class, true)) {
             $parent = getItemForItemtype($item::$itemtype);
         } else {
+            /** @var \CommonITILTask $item */
             $parent = getItemForItemtype($item->getItilObjectItemType());
         }
         $parent->getFromDB(PluginActualtimeTask::getParent(Session::getLoginUserID()));
