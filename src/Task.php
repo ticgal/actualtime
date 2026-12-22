@@ -67,6 +67,9 @@ class Task extends CommonDBTM
         'ProjectTask',
     ];
 
+    /** Months of past timers sent to the planning "list" view, which asks for 5 years back */
+    public const PLANNING_LIST_MONTHS = 3;
+
     /**
      * isAllowedItemtype
      *
@@ -1099,6 +1102,47 @@ JAVASCRIPT;
     }
 
     /**
+     * Check which tasks the current user can view (rights and entities), loading them in blocks and
+     * checking each one only once however many timers it has
+     *
+     * @param  string $itemtype
+     * @param  int[]  $ids
+     * @return array<int, int> id of the parent item (ticket, change, problem or project) by task id,
+     *                         only for the tasks the user can view
+     */
+    private static function getViewableTasksParents(string $itemtype, array $ids): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        if (!self::isAllowedItemtype($itemtype)) {
+            return [];
+        }
+
+        $parents_ids = [];
+        // Only the parent ids are kept: task contents can be large
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $iterator = $DB->request([
+                'FROM'  => $itemtype::getTable(),
+                'WHERE' => ['id' => $chunk],
+            ]);
+            foreach ($iterator as $fields) {
+                // New instance per task: CommonDBChild caches the parent item in it
+                $task = getItemForItemtype($itemtype);
+                $task->getFromResultSet($fields);
+                // As getFromDB() does: ProjectTask loads there the team that canViewItem() checks
+                $task->post_getFromDB();
+                $parent = self::getParentItem($task);
+                if ($parent !== null && $task->canViewItem()) {
+                    $parents_ids[(int) $fields['id']] = (int) $fields[$parent->getForeignKeyField()];
+                }
+            }
+        }
+
+        return $parents_ids;
+    }
+
+    /**
      * populatePlanning
      *
      * @param  mixed $options
@@ -1138,6 +1182,12 @@ JAVASCRIPT;
         $begin    = $options['begin'];
         $end      = $options['end'];
 
+        // Core does not limit the range of the list view: sending years of timers exhausts the PHP
+        // memory and the whole list is lost. Older timers are available in the other views.
+        if (($options['view_name'] ?? '') === 'listFull') {
+            $begin = max($begin, date('Y-m-d 00:00:00', strtotime('-' . self::PLANNING_LIST_MONTHS . ' months')));
+        }
+
         $query = [
             'FROM' => self::getTable(),
             'WHERE' => [
@@ -1154,13 +1204,25 @@ JAVASCRIPT;
             $query['WHERE'][] = ["users_id" => $who];
         }
 
-        foreach ($DB->request($query) as $id => $row) {
+        $rows = iterator_to_array($DB->request($query), false);
+        $tasks_ids = [];
+        foreach ($rows as $row) {
+            $tasks_ids[$row['itemtype']][$row['items_id']] = (int) $row['items_id'];
+        }
+        $parents_ids = [];
+        foreach ($tasks_ids as $itemtype => $ids) {
+            $parents_ids[$itemtype] = self::getViewableTasksParents($itemtype, $ids);
+        }
+
+        foreach ($rows as $row) {
             // Only show timers of tasks the current user can view (rights and entities)
-            if (!self::isAllowedItemtype($row['itemtype'])) {
+            $url_id = $parents_ids[$row['itemtype']][$row['items_id']] ?? null;
+            if ($url_id === null) {
                 continue;
             }
             $task = getItemForItemtype($row['itemtype']);
-            if (!$task->getFromDB($row['items_id']) || !$task->canViewItem()) {
+            $parent = self::getParentItem($task);
+            if ($parent === null) {
                 continue;
             }
 
@@ -1173,11 +1235,6 @@ JAVASCRIPT;
             $interv[$key]["name"]             = self::getTypeName();
             $interv[$key]["content"]          = Html::timestampToString($row['actual_actiontime']);
 
-            $parent = self::getParentItem($task);
-            if ($parent === null) {
-                continue;
-            }
-            $url_id = $task->fields[$parent->getForeignKeyField()];
             if (!$options['genical']) {
                 $interv[$key]["url"] = $parent::getFormURLWithID($url_id);
             } else {
@@ -1188,7 +1245,7 @@ JAVASCRIPT;
                 "?action=edit_event_form" .
                 "&itemtype=" . $task->getType() .
                 "&parentitemtype=" . $parent::getType() .
-                "&parentid=" . $task->fields[$parent->getForeignKeyField()] .
+                "&parentid=" . $url_id .
                 "&id=" . $row['items_id'] .
                 "&url=" . $interv[$key]["url"];
 
