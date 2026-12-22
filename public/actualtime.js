@@ -238,3 +238,24 @@ $(document).ready(function(){
    var url = CFG_GLPI.url_base+""+GLPI_PLUGINS_PATH.actualtime+"/ajax/timer.php";
    window.actualTime.init(url);
 });
+
+// Modify timers form: limits of the end date picker of each segment
+$(document).ready(function(){
+   document.querySelectorAll('[data-actualtime-end-limits]').forEach(function(marker) {
+      var attempts = 0;
+      var interval = setInterval(function() {
+         // Core may initialise flatpickr on the input or on one of its containers
+         var element = document.querySelector("[name='actual_end[" + marker.dataset.actualtimeEndLimits + "]']");
+         while (element && !element._flatpickr) {
+            element = element.parentElement;
+         }
+         if (element) {
+            element._flatpickr.set('minDate', marker.dataset.minDate);
+            element._flatpickr.set('maxDate', marker.dataset.maxDate);
+         }
+         if (element || ++attempts >= 50) {
+            clearInterval(interval);
+         }
+      }, 200);
+   });
+});

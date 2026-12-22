@@ -144,6 +144,7 @@ class PluginActualtimeSourcetimer extends CommonDBTM
      */
     public static function postShowItem($params): void
     {
+        /** @var array $CFG_GLPI */
         global $CFG_GLPI;
         $item = $params['item'];
         if (!is_object($item) || !method_exists($item, 'getType')) {
