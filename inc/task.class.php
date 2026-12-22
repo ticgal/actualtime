@@ -49,6 +49,9 @@ class PluginActualtimeTask extends CommonDBTM
     /** Months of past timers sent to the planning "list" view, which asks for 5 years back */
     public const PLANNING_LIST_MONTHS = 3;
 
+    /** Seconds to wait for another request that is starting a timer of the same user or task */
+    private const START_LOCK_TIMEOUT = 5;
+
     /**
      * isAllowedItemtype
      *
@@ -1519,6 +1522,172 @@ JAVASCRIPT;
     }
 
     /**
+     * Create a running timer, unless the task or the user already have one.
+     *
+     * Every timer start must go through here: the check and the insert are done under a lock, so two
+     * simultaneous requests cannot create two running timers.
+     *
+     * @param  array $input timer fields: items_id, itemtype, users_id, actual_begin, origin_start and,
+     *                      if the start date was set by the client, override_begin
+     * @return array{id: int, created: bool} id is 0 if another timer is running; created is false and id is
+     *                                       the existing timer if the client is repeating the same start
+     */
+    public static function createTimer(array $input): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        // Always in the same order, so two requests cannot wait for each other
+        $locks = [
+            'actualtime_user_' . (int) $input['users_id'],
+            'actualtime_' . $input['itemtype'] . '_' . (int) $input['items_id'],
+        ];
+        $acquired = [];
+
+        try {
+            foreach ($locks as $lock) {
+                if (!self::waitForLock($lock)) {
+                    return ['id' => 0, 'created' => false];
+                }
+                $acquired[] = $lock;
+            }
+
+            if (!empty($input['override_begin'])) {
+                $repeated_id = self::getRepeatedTimer(
+                    $input['items_id'],
+                    $input['itemtype'],
+                    $input['users_id'],
+                    $input['actual_begin'],
+                );
+                if ($repeated_id > 0) {
+                    return ['id' => $repeated_id, 'created' => false];
+                }
+            }
+
+            if (
+                self::checkTimerActive($input['items_id'], $input['itemtype'])
+                || !self::checkUserFree($input['users_id'])
+            ) {
+                return ['id' => 0, 'created' => false];
+            }
+
+            $DB->insert(self::getTable(), $input);
+
+            return ['id' => (int) $DB->insertId(), 'created' => true];
+        } finally {
+            foreach (array_reverse($acquired) as $lock) {
+                $DB->releaseLock($lock);
+            }
+        }
+    }
+
+    /**
+     * Get the timer already created by a start that the client is sending again
+     *
+     * @param  mixed  $task_id
+     * @param  mixed  $itemtype
+     * @param  mixed  $user_id
+     * @param  string $actual_begin start date set by the client
+     * @return int 0 if there is none
+     */
+    public static function getRepeatedTimer($task_id, $itemtype, $user_id, string $actual_begin): int
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $row = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => self::getTable(),
+            'WHERE'  => [
+                'items_id'     => $task_id,
+                'itemtype'     => $itemtype,
+                'users_id'     => $user_id,
+                'actual_begin' => $actual_begin,
+            ],
+            'ORDER'  => ['id DESC'],
+            'LIMIT'  => 1,
+        ])->current();
+
+        return (int) ($row['id'] ?? 0);
+    }
+
+    /**
+     * Wait until a DB lock is acquired (DBmysql::getLock() does not wait)
+     *
+     * @param  string $name
+     * @return bool false if it was not acquired in START_LOCK_TIMEOUT seconds
+     */
+    private static function waitForLock(string $name): bool
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $limit = microtime(true) + self::START_LOCK_TIMEOUT;
+        while (!$DB->getLock($name)) {
+            if (microtime(true) >= $limit) {
+                return false;
+            }
+            usleep(20000);
+        }
+
+        return true;
+    }
+
+    /**
+     * Close the running timers of a task.
+     *
+     * There should be only one. If a user has several (duplicated by simultaneous starts), only one of them keeps
+     * the time; the others are closed at their own start, so the time is not counted twice.
+     *
+     * @param  mixed       $task_id
+     * @param  mixed       $itemtype
+     * @param  mixed       $origin
+     * @param  string|null $end      end date set by the client, null for the current date
+     * @return array|null the closed timer that keeps the time (the one of the current user, if any), null if none
+     */
+    public static function closeActiveTimers($task_id, $itemtype, $origin, ?string $end = null): ?array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $now = date("Y-m-d H:i:s");
+        $timers = [];
+        $iterator = $DB->request([
+            'FROM'  => self::getTable(),
+            'WHERE' => [
+                'items_id'   => $task_id,
+                'itemtype'   => $itemtype,
+                [
+                    'NOT' => ['actual_begin' => null],
+                ],
+                'actual_end' => null,
+            ],
+            // Of identical timers the last one keeps the time: a timer cannot be extended beyond the start of the next
+            'ORDER' => ['actual_begin ASC', 'id DESC'],
+        ]);
+        foreach ($iterator as $row) {
+            $duplicated = isset($timers[$row['users_id']]);
+            $timer_end = $duplicated ? $row['actual_begin'] : ($end ?? $now);
+
+            $update = [
+                'actual_end'        => $timer_end,
+                'actual_actiontime' => max(0, strtotime($timer_end) - strtotime($row['actual_begin'])),
+                'origin_end'        => $origin,
+            ];
+            if ($end !== null) {
+                $update['override_end'] = $now;
+            }
+            $DB->update(self::getTable(), $update, ['id' => $row['id']]);
+
+            if (!$duplicated) {
+                $timers[$row['users_id']] = array_merge($row, $update);
+            }
+        }
+
+        return $timers[Session::getLoginUserID()] ?? (reset($timers) ?: null);
+    }
+
+    /**
      * startTimer
      *
      * @param  mixed $task_id
@@ -1696,18 +1865,20 @@ JAVASCRIPT;
             return $result;
         } else {
             // action=start, timer=off, current user is free
-            $DB->insert(
-                'glpi_plugin_actualtime_tasks',
-                [
-                    'items_id'       => $task_id,
-                    'itemtype'       => $itemtype,
-                    'actual_begin'   => date("Y-m-d H:i:s"),
-                    'users_id'       => Session::getLoginUserID(),
-                    'origin_start'   => $origin,
-                ],
-            );
+            $timer = self::createTimer([
+                'items_id'       => $task_id,
+                'itemtype'       => $itemtype,
+                'actual_begin'   => date("Y-m-d H:i:s"),
+                'users_id'       => Session::getLoginUserID(),
+                'origin_start'   => $origin,
+            ]);
+            if (!$timer['created']) {
+                // Another request started a timer in the meantime
+                $result['message'] = __("A user is already performing the task", 'actualtime');
+                return $result;
+            }
 
-            $timer_id = $DB->insertId();
+            $timer_id = $timer['id'];
             if (is_a($task, CommonDBChild::class, true)) {
                 $parent = getItemForItemtype($task::$itemtype);
             } else {
@@ -1767,34 +1938,8 @@ JAVASCRIPT;
         $plugin = new Plugin();
         if (self::checkTimerActive($task_id, $itemtype)) {
             if (self::checkUser($task_id, $itemtype, Session::getLoginUserID())) {
-                $actual_begin = self::getActualBegin($task_id, $itemtype);
-                $seconds = (strtotime(date("Y-m-d H:i:s")) - strtotime($actual_begin));
-                $actualtime = new self();
-                $actualtime->getFromDBByCrit([
-                    'items_id' => $task_id,
-                    'itemtype' => $itemtype,
-                    [
-                        'NOT' => ['actual_begin' => null],
-                    ],
-                    'actual_end' => null,
-                ]);
-                $timer_id = $actualtime->getID();
-                $DB->update(
-                    'glpi_plugin_actualtime_tasks',
-                    [
-                        'actual_end'        => date("Y-m-d H:i:s"),
-                        'actual_actiontime' => $seconds,
-                        'origin_end' => $origin,
-                    ],
-                    [
-                        'items_id' => $task_id,
-                        'itemtype' => $itemtype,
-                        [
-                            'NOT' => ['actual_begin' => null],
-                        ],
-                        'actual_end' => null,
-                    ],
-                );
+                $timer = self::closeActiveTimers($task_id, $itemtype, $origin);
+                $timer_id = $timer['id'] ?? 0;
 
                 if ($config->autoUpdateDuration()) {
                     $task = new $itemtype();
@@ -1890,34 +2035,8 @@ JAVASCRIPT;
 
         if (self::checkTimerActive($task_id, $itemtype)) {
             if (self::checkUser($task_id, $itemtype, Session::getLoginUserID()) || $origin == self::AUTO) {
-                $actual_begin = self::getActualBegin($task_id, $itemtype);
-                $seconds = (strtotime(date("Y-m-d H:i:s")) - strtotime($actual_begin));
-                $actualtime = new self();
-                $actualtime->getFromDBByCrit([
-                    'items_id' => $task_id,
-                    'itemtype' => $itemtype,
-                    [
-                        'NOT' => ['actual_begin' => null],
-                    ],
-                    'actual_end' => null,
-                ]);
-                $timer_id = $actualtime->getID();
-                $DB->update(
-                    'glpi_plugin_actualtime_tasks',
-                    [
-                        'actual_end'        => date("Y-m-d H:i:s"),
-                        'actual_actiontime' => $seconds,
-                        'origin_end'        => $origin,
-                    ],
-                    [
-                        'items_id' => $task_id,
-                        'itemtype' => $itemtype,
-                        [
-                            'NOT' => ['actual_begin' => null],
-                        ],
-                        'actual_end' => null,
-                    ],
-                );
+                $timer = self::closeActiveTimers($task_id, $itemtype, $origin);
+                $timer_id = $timer['id'] ?? 0;
 
                 $input = [];
                 $task = new $itemtype();
@@ -1956,7 +2075,7 @@ JAVASCRIPT;
                         $task->fields[getForeignKeyFieldForItemType($parent)],
                         $task_id,
                         $result,
-                        $actualtime->fields['users_id'],
+                        $timer['users_id'] ?? Session::getLoginUserID(),
                         false,
                         $parent,
                     );
