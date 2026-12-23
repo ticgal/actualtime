@@ -5,6 +5,7 @@
 - The planning only shows the timers of tasks the user can view
 
 ### Fixed
+- The timer pop-up and "already working on" links use the core redirect again instead of the standard item URL
 - The planning "list" view failed to load for users with thousands of timers. It now shows the timers of the last 3 months; older ones are still available in the other planning views
 - Loading timers in the planning is much faster
 - "Modify timers": the end date picker only offers dates within the limits of each segment
