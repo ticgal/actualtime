@@ -1,6 +1,6 @@
 # Actualtime
 
-## [Unreleased]
+## [4.1.5] - 2026/12/23
 ### Security
 - The planning only shows the timers of tasks the user can view
 
