@@ -1,5 +1,10 @@
 # Actualtime
 
+## [Unreleased]
+### Fixed
+- Two simultaneous starts of the same task no longer create two running timers
+- Pausing or stopping a task with duplicated running timers failed with an error; now all of them are closed and the time is counted only once
+
 ## [5.0.1] - 2026/12/14
 ### Fixed
 - The timer pop-up and "already working on" links use the core redirect again instead of the standard item URL
