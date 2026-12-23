@@ -113,7 +113,7 @@ if (isset($_POST["action"])) {
             }
             $result['parent_id'] = PluginActualtimeTask::getParent(Session::getLoginUserID());
             $parent->getFromDB($result['parent_id']);
-            $result['link'] = $parent->getLinkURL();
+            $result['link'] = PluginActualtimeTask::getRedirectURL($parent, (int) $result['parent_id']);
             $result['name'] = $parent->getTypeName(1);
             $result['time'] = abs(PluginActualtimeTask::totalEndTime($task_id, $result['itemtype']));
         }
@@ -150,10 +150,8 @@ if (isset($_POST["action"])) {
         echo "</div>";
         echo "<div class='modal-body'>";
         echo "<div class='center'>";
-        $redirect = strtolower($parent->getType());
-        $redirect .= "_" . PluginActualtimeTask::getParent(Session::getLoginUserID());
-        $url = $CFG_GLPI['url_base'] . "/index.php" . "?redirect=" . $redirect . "&noAUTO=1";
-        echo "<a class='btn btn-outline-secondary' href='" . urldecode($url) . "'>";
+        $url = PluginActualtimeTask::getRedirectURL($parent, (int) PluginActualtimeTask::getParent(Session::getLoginUserID()));
+        echo "<a class='btn btn-outline-secondary' href='" . htmlescape($url) . "'>";
         echo "<i class='ti ti-eye'></i><span>" . __s("View this item in its context") . "</span></a>";
         echo "</div><hr>";
         $item->showForm($task_id, $options);
